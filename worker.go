@@ -7,16 +7,17 @@ import (
 	"time"
 )
 
-func processUrls(url chan string, wg *sync.WaitGroup, retries int) {
+func processUrls(urlChan chan string, wg *sync.WaitGroup) {
 	defer wg.Done()
 
-	urlStr, ok := <-url
-	if !ok {
-		return
+	for urlStr := range urlChan {
+		checkUrl(urlStr, 0)
 	}
+}
 
+func checkUrl(urlStr string, retries int) {
 	if retries >= Retries {
-		urlSave = append(urlSave, UrlHealth{
+		saveResult(UrlHealth{
 			Url:        urlStr,
 			StatusCode: 500,
 			Retries:    retries,
@@ -24,7 +25,7 @@ func processUrls(url chan string, wg *sync.WaitGroup, retries int) {
 		return
 	}
 
-	fmt.Println("Processing:", urlStr)
+	fmt.Println("Start processing:", urlStr)
 
 	start := time.Now()
 	resp, err := http.Get(urlStr)
@@ -32,20 +33,22 @@ func processUrls(url chan string, wg *sync.WaitGroup, retries int) {
 
 	if err != nil {
 		fmt.Println("Error:", err)
-		urlSave = append(urlSave, UrlHealth{
-			Url:          urlStr,
-			StatusCode:   0,
-			Retries:      retries,
-			ResponseTime: duration,
-		})
+		checkUrl(urlStr, retries+1)
 		return
 	}
 	defer resp.Body.Close()
 
-	urlSave = append(urlSave, UrlHealth{
+	saveResult(UrlHealth{
 		Url:          urlStr,
 		StatusCode:   resp.StatusCode,
 		Retries:      retries,
 		ResponseTime: duration,
 	})
+
+}
+
+func saveResult(result UrlHealth) {
+	mu.Lock()
+	urlSave = append(urlSave, result)
+	mu.Unlock()
 }

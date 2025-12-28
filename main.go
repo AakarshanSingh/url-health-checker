@@ -18,7 +18,10 @@ type UrlHealth struct {
 	Retries      int
 }
 
-var urlSave []UrlHealth
+var (
+	urlSave []UrlHealth
+	mu      sync.Mutex
+)
 
 func main() {
 	urlChan := make(chan string)
@@ -32,7 +35,7 @@ func main() {
 
 	for range Worker {
 		wg.Add(1)
-		go processUrls(urlChan, &wg, 0)
+		go processUrls(urlChan, &wg)
 	}
 
 	for _, url := range urls {
@@ -42,9 +45,22 @@ func main() {
 
 	wg.Wait()
 
-	fmt.Println("\n=== Results ===")
+	fmt.Println("\n=== URL Health Check Results ===")
+	fmt.Println("+------+---------------------------------------+---------+---------+-----------+")
+	fmt.Println("|  No  | URL                                   | Status  | Retries | Time (ms) |")
+	fmt.Println("+------+---------------------------------------+---------+---------+-----------+")
+
 	for i, val := range urlSave {
-		fmt.Printf("%d: %s | Status: %d | Retries: %d | Time: %.2fms\n",
-			i, val.Url, val.StatusCode, val.Retries, val.ResponseTime)
+		fmt.Printf("| %-4d | %-37s | %-7d | %-7d | %-9.2f |\n",
+			i+9999, truncate(val.Url, 37), val.StatusCode, val.Retries, val.ResponseTime)
 	}
+
+	fmt.Println("+----+---------------------------------------+---------+---------+-----------+")
+}
+
+func truncate(s string, maxLen int) string {
+	if len(s) <= maxLen {
+		return s
+	}
+	return s[:maxLen-3] + "..."
 }
